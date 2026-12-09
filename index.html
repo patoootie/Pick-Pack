@@ -1743,7 +1743,15 @@ function splitDoubleRows(lines){const out=[];for(const l of lines){const t=Strin
   const starts=[...new Set(pos)].sort((a,b)=>a-b).filter((p,i,a)=>i===0||/\d/.test(t.slice(a[i-1],p)));
   if(starts.length<2||l.cols){out.push(l);continue;}
   starts.forEach((s,i)=>out.push({...l,text:t.slice(i===0?0:s,starts[i+1]??t.length)}));}return out;}
-function parseNip(lines,forcedSs){lines=splitDoubleRows(lines||[]);
+// A row name that wraps ("- of which" with the numbers, then "sugars" alone on the next line): put the
+// name back on the line with the numbers. Only when the next line is a short nutrient name with no numbers.
+function mergeWrappedLabels(lines){const out=[];
+ for(let i=0;i<lines.length;i++){const l=lines[i],nx=lines[i+1];const t=String(l.text||''),nt=String(nx?.text||'').trim();
+  if(nx&&/\d/.test(t)&&!NUT_MATCH.some(([k,re])=>re.test(t))&&nt.length<=25&&!/\d/.test(nt)&&NUT_MATCH.some(([k,re])=>re.test(nt))){
+   const d=t.search(/[\d<]/);out.push({...l,text:(nt.replace(/^[\W_]+/,'')+'  '+t.slice(d)).trim(),wrapped:t.slice(0,d).trim()});i++;continue;}
+  out.push(l);}
+ return out;}
+function parseNip(lines,forcedSs){lines=splitDoubleRows(mergeWrappedLabels(lines||[]));
  const out={nutrients:{},servingSize:forcedSs||{value:null,unit:'g'},servingsPerPack:'',liquid:false};
  const all=cleanNums(lines.map(l=>l.text).join('\n')).replace(/\b(\d) (\d)(?=\s*servings?)/gi,'$1$2');
  const ss=forcedSs?null:(all.match(/serving\s*size[^\d\n]*(\d+(?:\.\d+)?)\s*(g|ml)\b/i)||all.match(/per\s*serv(?:ing|e)[\s:(]*(\d+(?:\.\d+)?)\s*(g|ml)\b/i)||all.match(/serv(?:ing|e)\s*[:(]?\s*(\d+(?:\.\d+)?)\s*(g|ml)\b/i)||all.match(/(\d+(?:\.\d+)?)\s*(g|ml)\s*\/\s*[\d.]+\s*(?:oz|fl)/i));if(ss&&+ss[1]>=1)out.servingSize={value:+ss[1],unit:/ml/i.test(ss[2])?'mL':'g'};
