@@ -230,6 +230,7 @@ tr.sniprow td{padding:0 0 8px;border-top:0}
 .nipcard{border:2px solid var(--ink);border-radius:6px;padding:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px}
 .niphead{font-family:var(--f-display);font-weight:800;font-size:1.1rem;letter-spacing:.02em;border-bottom:5px solid var(--ink);padding-bottom:6px}
 .qclaim{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.qalt{display:flex;flex-direction:column;gap:2px;margin-top:4px;padding:6px 10px;border-left:3px solid var(--line);background:var(--bg2,rgba(0,0,0,.03));border-radius:4px}
 .qclaim:first-child{border-top:0;padding-top:0}
 .qclaim .w{font-family:var(--f-display);font-weight:800;font-size:1.15rem}
 .qclaim .w b{background:var(--hl);color:var(--hl-ink);padding:0 5px;border-radius:3px}
@@ -815,7 +816,8 @@ function quickTop(p,codes){const cm=crossMarket(p,codes,{nutritionOnly:true});co
  const ok=r=>r&&(r.status==='meets'||r.status==='panel');
  let list=cm.list.map(g=>{const passM=cm.ms.filter(m=>ok(g[m.code])&&(preview||m.verified)).map(m=>m.code);const best=passM.map(c=>g[c]).sort((a,b)=>b.score-a.score)[0];return {...g,passM,best,sc:best?.score||0};}).filter(g=>g.passM.length);
  list.sort((a,b)=>b.passM.length-a.passM.length||b.sc-a.sc);
- const seen=new Set(),out=[];for(const g of list){const fam=g.family||g.wording;if(seen.has(fam))continue;seen.add(fam);out.push(g);if(out.length>=5)break;}
+ // One claim per nutrient, but a passing "% fat free" rides along under the fat claim as an alternative wording.
+ const seen=new Map(),out=[];for(const g of list){const fam=g.family||g.wording;if(seen.has(fam)){const k=seen.get(fam);if(g.best?.rule.kind==='pctFatFree'&&k.best?.rule.kind!=='pctFatFree'&&!k.alt)k.alt=g;continue;}if(out.length>=5)continue;seen.set(fam,g);out.push(g);}
  return {ms:cm.ms,cm,list:out,preview};}
 // Claims outside the nutrition ranking (ingredient-based). Shown separately and always "check with supplier".
 function otherCallouts(p,codes){const cm=crossMarket(p,codes);const rows=[];
@@ -937,7 +939,9 @@ function claimRow(p,t,g,i){const verifiedMs=t.ms.filter(m=>m.verified);const r=g
   <div class="row">${apOk?chip('approved','QA approved'):chip(st,t.preview?'Preview · rules pending':STLABEL[r.status==='panel'?'panel':st])}${t.ms.length>1?`<span class="small"><b>${g.passM.length} of ${t.ms.length} markets</b> (${esc(g.passM.map(c=>marketInfo(c).name).join(', '))})</span>`:''}</div>
   <span class="small muted">${esc(whyText(r,p).split(/(?<=\.)\s/)[0])}</span>
   ${r.required.length?`<span class="small"><b>Must appear with:</b> ${esc(r.required.join(' '))}</span>`:''}
-  ${r.panelChanges?.length?`<span class="small panelreq"><b>Panel change needed:</b> ${esc(r.panelChanges.join(' '))}</span>`:''}</div></div>`;}
+  ${r.panelChanges?.length?`<span class="small panelreq"><b>Panel change needed:</b> ${esc(r.panelChanges.join(' '))}</span>`:''}
+  ${g.alt?(()=>{const a=g.alt,ar=a.best,am=t.ms.find(x=>x.code===a.passM[0]);const f=nv(p,'fat_total_g','per100');const edge=f!==null&&Math.abs(f-Math.round(f))<1e-9;
+   return `<div class="qalt"><div class="row"><span class="small">Or say:</span> <b>${esc(ar.wording)}</b>${copyBtn2(p,ar,am)}</div>${a.passM.length<g.passM.length||t.ms.length>1?`<span class="small">${a.passM.length} of ${t.ms.length} markets (${esc(a.passM.map(c=>marketInfo(c).name).join(', '))})</span>`:''}${edge?`<span class="small muted">No margin: fat is exactly ${fmt(f)} g. A batch at ${fmt(f+0.1,1)} g makes it ${Math.floor(100-f-0.1)}% fat free.</span>`:''}</div>`;})():''}</div></div>`;}
 function otherCalloutsHtml(p,codes){const rows=otherCallouts(p,codes);if(!rows.length)return '';
  return `<div class="panel stack"><div><h2>Other callouts</h2><div class="small muted">Check with the supplier first.</div></div>
  ${rows.map(({g,r})=>`<div class="ocrow"><div class="spread"><b>${esc(g.wording)}</b>${r.status==='meets'?chip('needs','Check with supplier'):chip('needs','Needs evidence')}</div><div class="small">${esc(r.status==='meets'?(r.checks.filter(c=>c.result==='pass').map(c=>c.detail).filter(Boolean)[0]||''):(r.reasons[0]||''))}</div></div>`).join('')}</div>`;}
